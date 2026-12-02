@@ -34,16 +34,17 @@ prep-video)
     $x264 -b:v 1.4M -maxrate 1.8M -bufsize 3M $D/video-480p-10s.mp4
   $FF -i $D/video-720p-60s.mp4 -t 30 -c copy $D/video-720p-30s.mp4
   $FF -i $D/video-720p-60s.mp4 -t 10 -c copy $D/video-720p-10s.mp4
+  $FF -i $S/voice.ogg -t 60 -c copy $D/voice-60s.ogg
   ;;
 
 info-image)
   for f in $S/photo.jpg $S/photo.heic $D/img-2000.jpg; do
-    magick identify -format '%f\t%wx%h\t%b\n' "$f"
+    magick identify -format '%f %wx%h %b\n' "$f"
   done
   ;;
 
 info-av)
-  for f in $S/voice.ogg $D/*.mp4; do
+  for f in $D/voice-60s.ogg $D/*.mp4; do
     ffprobe -v error -show_entries format=duration,size,bit_rate:stream=codec_name,width,height \
       -of compact=p=0:nk=1 "$f" | tr '\n' ' '
     echo "$(basename "$f")"
@@ -68,7 +69,7 @@ video)
   ;;
 
 audio)
-  b voice-mp3 "$FF -i $S/voice.ogg -threads 1 -c:a libmp3lame -b:a 128k /work/o.mp3"
+  b voice-mp3 "$FF -i $D/voice-60s.ogg -threads 1 -c:a libmp3lame -b:a 128k /work/o.mp3"
   ;;
 
 doc)
