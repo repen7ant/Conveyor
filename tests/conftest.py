@@ -2,11 +2,14 @@ from collections.abc import AsyncIterator, Iterator
 from dataclasses import dataclass
 
 import pytest
+from aiobotocore.config import AioConfig
+from aiobotocore.session import get_session
 from cryptography.fernet import Fernet
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 from testcontainers.community.postgres import PostgresContainer
 from testcontainers.core.container import DockerContainer
 from testcontainers.core.wait_strategies import HttpWaitStrategy, LogMessageWaitStrategy
+from types_aiobotocore_s3 import S3Client
 
 from conveyor.core.config import ApiSettings, Settings
 from conveyor.infra.db.migrate import upgrade
@@ -86,3 +89,16 @@ async def engine(settings: Settings) -> AsyncIterator[AsyncEngine]:
 @pytest.fixture(scope="session")
 def sessionmaker(engine: AsyncEngine) -> async_sessionmaker[AsyncSession]:
     return make_sessionmaker(engine)
+
+
+@pytest.fixture
+async def s3(settings: Settings) -> AsyncIterator[S3Client]:
+    async with get_session().create_client(
+        "s3",
+        endpoint_url=settings.storage_endpoint,
+        aws_access_key_id=settings.rustfs_access_key,
+        aws_secret_access_key=settings.rustfs_secret_key.get_secret_value(),
+        region_name="us-east-1",
+        config=AioConfig(s3={"addressing_style": "path"}),
+    ) as client:
+        yield client
