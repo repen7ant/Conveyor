@@ -188,6 +188,21 @@ async def test_traceparent_continued(api: httpx.AsyncClient, api_key: IssuedKey)
     assert response.headers["x-trace-id"] == "4bf92f3577b34da6a3ce929d0e0e4736"
 
 
+async def test_utf8_filename(api: httpx.AsyncClient, api_key: IssuedKey) -> None:
+    body = (
+        part_head("target_format")
+        + b"webp\r\n"
+        + f'--{BOUNDARY}\r\nContent-Disposition: form-data; name="file"; filename="'.encode()
+        + "фото.jpg".encode()
+        + b'"\r\nContent-Type: image/jpeg\r\n\r\n'
+        + PHOTO
+        + CLOSING
+    )
+    response = await api.post(URL, content=body, headers={**MULTIPART, "X-API-Key": api_key.key})
+
+    assert response.status_code == 202
+
+
 async def test_file_before_fields(api: httpx.AsyncClient, api_key: IssuedKey) -> None:
     response = await send(api, api_key, [file_part(PHOTO), field("target_format", "webp")])
 
@@ -226,6 +241,12 @@ BAD_REQUESTS: dict[str, dict[str, Any]] = {
     ),
     "malformed_body": raw(f"--{BOUNDARY}\r\nno colon\r\n\r\nx".encode() + CLOSING),
     "long_boundary": raw(b"", boundary="b" * 300),
+    "non_latin_field_name": raw(
+        f'--{BOUNDARY}\r\nContent-Disposition: form-data; name="'.encode()
+        + "Ā".encode()
+        + b'"\r\n\r\nnull'
+        + CLOSING
+    ),
 }
 
 

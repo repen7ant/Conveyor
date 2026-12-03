@@ -158,7 +158,7 @@ class _FormReader:
                 self._header_value += data
             case "header_end":
                 name = self._header_name.decode("latin-1").lower()
-                self._headers[name] = self._header_value.decode("utf-8", "replace")
+                self._headers[name] = self._header_value.decode("latin-1")
                 self._header_name.clear()
                 self._header_value.clear()
             case "headers_finished":
@@ -183,7 +183,7 @@ class _FormReader:
         disposition, options = parse_options_header(self._headers.get("content-disposition"))
         content_type = self._headers.get("content-type")
         self._headers = {}
-        name = options.get(b"name", b"").decode("latin-1")
+        name = options.get(b"name", b"").decode("utf-8", "replace")
         if disposition != b"form-data" or not name:
             raise _invalid("Every form part needs a name.")
         if name == "file":
