@@ -14,6 +14,7 @@ from types_aiobotocore_s3 import S3Client
 from conveyor.core.config import ApiSettings, Settings
 from conveyor.infra.db.migrate import upgrade
 from conveyor.infra.db.session import make_engine, make_sessionmaker
+from conveyor.infra.storage import Storage
 from tests.compose import compose_image
 
 USER = "conveyor"
@@ -89,6 +90,12 @@ async def engine(settings: Settings) -> AsyncIterator[AsyncEngine]:
 @pytest.fixture(scope="session")
 def sessionmaker(engine: AsyncEngine) -> async_sessionmaker[AsyncSession]:
     return make_sessionmaker(engine)
+
+
+@pytest.fixture(scope="session")
+async def bucket(settings: Settings) -> None:
+    async with Storage.open(settings) as storage:
+        await storage.ensure_bucket()
 
 
 @pytest.fixture

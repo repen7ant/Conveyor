@@ -1,5 +1,5 @@
 from enum import StrEnum
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID
 
 from sqlalchemy import delete, func, select, update
@@ -65,3 +65,37 @@ async def cancel_job(session: AsyncSession, job_id: UUID, key_id: UUID) -> Cance
     if await get_job(session, job_id, key_id) is None:
         return CancelResult.NOT_FOUND
     return CancelResult.NOT_QUEUED
+
+
+async def claim_job(session: AsyncSession, job_id: UUID) -> Job | None:
+    job = await session.scalar(
+        update(Job)
+        .where(Job.id == job_id, Job.status.in_([JobStatus.QUEUED, JobStatus.PROCESSING]))
+        .values(status=JobStatus.PROCESSING, attempts=Job.attempts + 1, started_at=func.now())
+        .returning(Job)
+    )
+    await session.commit()
+    return job
+
+
+async def finish_job(
+    session: AsyncSession,
+    job_id: UUID,
+    *,
+    status: Literal["done", "failed"],
+    result_object: str | None = None,
+    error_code: str | None = None,
+    error: str | None = None,
+) -> None:
+    await session.execute(
+        update(Job)
+        .where(Job.id == job_id, Job.status == JobStatus.PROCESSING)
+        .values(
+            status=status,
+            finished_at=func.now(),
+            result_object=result_object,
+            error_code=error_code,
+            error=error,
+        )
+    )
+    await session.commit()

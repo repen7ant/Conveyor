@@ -13,6 +13,7 @@ def test_log_fields(capsys: pytest.CaptureFixture[str]) -> None:
         structlog.get_logger().info("job.created")
     finally:
         structlog.contextvars.clear_contextvars()
+        structlog.reset_defaults()
 
     line = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
 
