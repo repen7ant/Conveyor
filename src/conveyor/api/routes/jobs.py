@@ -3,6 +3,7 @@ from typing import Annotated, Any, Literal
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, Request, Response
+from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, ValidationError
 from starlette.datastructures import State
 
@@ -12,7 +13,7 @@ from conveyor.api.uploads.multipart import JobForm, UploadedFile, receive_job_fo
 from conveyor.core.formats import TYPES, normalize_format
 from conveyor.core.tracing import make_traceparent, new_trace_id, trace_id_from
 from conveyor.domain import jobs
-from conveyor.infra.db.models import ApiKey
+from conveyor.infra.db.models import ApiKey, Job, JobStatus
 from conveyor.infra.queue import JobMessage, publish_job
 
 router = APIRouter(prefix="/api/v1")
@@ -49,6 +50,74 @@ _TRACEPARENT = {
 class JobCreated(BaseModel):
     job_id: UUID
     status: Literal["queued"]
+
+
+class JobError(BaseModel):
+    code: str
+    message: str
+
+
+class JobView(BaseModel):
+    id: UUID
+    type: str
+    source_format: str
+    target_format: str
+    params: dict[str, Any]
+    status: JobStatus
+    attempts: int
+    error: JobError | None
+    created_at: datetime
+    started_at: datetime | None
+    finished_at: datetime | None
+    queue_seconds: float | None
+    processing_seconds: float | None
+    trace_id: str
+
+    @classmethod
+    def of(cls, job: Job) -> "JobView":
+        return cls(
+            id=job.id,
+            type=job.type,
+            source_format=job.source_format,
+            target_format=job.target_format,
+            params=job.params,
+            status=JobStatus(job.status),
+            attempts=job.attempts,
+            error=JobError(code=job.error_code, message=job.error or "")
+            if job.error_code
+            else None,
+            created_at=job.created_at,
+            started_at=job.started_at,
+            finished_at=job.finished_at,
+            queue_seconds=_seconds(job.created_at, job.started_at),
+            processing_seconds=_seconds(job.started_at, job.finished_at),
+            trace_id=job.trace_id,
+        )
+
+
+def _seconds(start: datetime | None, end: datetime | None) -> float | None:
+    if start is None or end is None:
+        return None
+    return (end - start).total_seconds()
+
+
+def _not_found() -> ApiError:
+    return ApiError(404, "not_found", "Job not found.")
+
+
+def _parse_id(job_id: str) -> UUID:
+    try:
+        return UUID(job_id)
+    except ValueError:
+        raise _not_found() from None
+
+
+async def _own_job(request: Request, job_id: str, key: ApiKey) -> Job:
+    async with request.app.state.sessionmaker() as session:
+        job = await jobs.get_job(session, _parse_id(job_id), key.id)
+    if job is None:
+        raise _not_found()
+    return job
 
 
 def _validated(form: JobForm) -> tuple[UploadedFile, str, dict[str, Any]]:
@@ -132,3 +201,52 @@ async def create_job(
         raise
     response.headers["X-Trace-Id"] = trace_id
     return JobCreated(job_id=job_id, status="queued")
+
+
+@router.get("/jobs/{job_id}", responses=problem_responses(401, 404, 429, 503))
+async def get_job(
+    request: Request, job_id: str, key: Annotated[ApiKey, Depends(require_key)]
+) -> JobView:
+    return JobView.of(await _own_job(request, job_id, key))
+
+
+@router.delete(
+    "/jobs/{job_id}",
+    status_code=204,
+    response_class=Response,
+    responses=problem_responses(401, 404, 409, 429, 503),
+)
+async def cancel_job(
+    request: Request, job_id: str, key: Annotated[ApiKey, Depends(require_key)]
+) -> Response:
+    async with request.app.state.sessionmaker() as session:
+        result = await jobs.cancel_job(session, _parse_id(job_id), key.id)
+    if result is jobs.CancelResult.NOT_FOUND:
+        raise _not_found()
+    if result is jobs.CancelResult.NOT_QUEUED:
+        raise ApiError(409, "not_cancellable", "Only a queued job can be cancelled.")
+    return Response(status_code=204)
+
+
+@router.get(
+    "/jobs/{job_id}/result",
+    status_code=302,
+    response_class=RedirectResponse,
+    responses={
+        302: {
+            "description": "Redirect to a signed link that works for 15 minutes",
+            "headers": {"Location": {"schema": {"type": "string", "format": "uri"}}},
+        },
+        **problem_responses(401, 404, 409, 410, 429, 503),
+    },
+)
+async def job_result(
+    request: Request, job_id: str, key: Annotated[ApiKey, Depends(require_key)]
+) -> RedirectResponse:
+    job = await _own_job(request, job_id, key)
+    if job.status != JobStatus.DONE:
+        raise ApiError(409, "result_unavailable", f"The job is {job.status}, not done.")
+    storage = request.app.state.storage
+    if job.result_object is None or not await storage.exists(job.result_object):
+        raise ApiError(410, "result_expired", "The result file has been deleted.")
+    return RedirectResponse(await storage.presign_get(job.result_object), status_code=302)

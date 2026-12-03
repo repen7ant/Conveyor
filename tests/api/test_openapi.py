@@ -33,3 +33,12 @@ def test_refs_resolve() -> None:
     for ref in refs(schema):
         assert ref.removeprefix("#/components/schemas/") in components, ref
     assert "Problem" in components
+
+
+def test_no_validation_error_responses() -> None:
+    paths = create_app().openapi()["paths"]
+
+    statuses = {
+        status for path in paths.values() for op in path.values() for status in op["responses"]
+    }
+    assert "422" not in statuses

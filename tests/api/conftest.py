@@ -41,9 +41,13 @@ async def api(app: FastAPI) -> AsyncIterator[httpx.AsyncClient]:
         yield client
 
 
-@pytest.fixture
-async def api_key(sessionmaker: async_sessionmaker[AsyncSession]) -> IssuedKey:
+async def make_key(sessionmaker: async_sessionmaker[AsyncSession]) -> IssuedKey:
     async with sessionmaker() as session:
         return await issue_key(
             session, Fernet(Fernet.generate_key()), f"test-{uuid.uuid4().hex}", rate=100_000
         )
+
+
+@pytest.fixture
+async def api_key(sessionmaker: async_sessionmaker[AsyncSession]) -> IssuedKey:
+    return await make_key(sessionmaker)
