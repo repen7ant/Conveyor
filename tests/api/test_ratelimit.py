@@ -1,5 +1,6 @@
 import pytest
 
+from conveyor.api.security.auth import AUTH_FAILURES_PER_MIN
 from conveyor.api.security.ratelimit import Limiter
 
 
@@ -19,6 +20,20 @@ def test_bucket_allows_rate() -> None:
     assert limiter.take("key", 60) == pytest.approx(1.0)
     clock.now += 1
     assert limiter.take("key", 60) == 0.0
+
+
+def test_bruteforce_ten_minutes() -> None:
+    clock = Clock()
+    limiter = Limiter(now=clock)
+    checked = []
+
+    for attempt in range(1000):
+        clock.now = attempt * 0.6
+        if limiter.take("ip", AUTH_FAILURES_PER_MIN) == 0:
+            checked.append(clock.now)
+
+    minutes = [int(at // 60) for at in checked]
+    assert [minutes.count(minute) for minute in range(10)] == [19] + [10] * 9
 
 
 def test_retry_after_does_not_consume() -> None:
