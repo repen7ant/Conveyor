@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<policymap>
+  <policy domain="resource" name="memory" value="192MiB"/>
+  <policy domain="resource" name="map" value="384MiB"/>
+  <policy domain="resource" name="disk" value="1GiB"/>
+  <policy domain="resource" name="area" value="128MP"/>
+  <policy domain="resource" name="width" value="16KP"/>
+  <policy domain="resource" name="height" value="16KP"/>
+  <policy domain="resource" name="time" value="60"/>
+  <policy domain="resource" name="thread" value="1"/>
+  <policy domain="coder" rights="none" pattern="{MVG,MSL,URL,HTTP,HTTPS,FTP,TEXT,SVG,MSVG,PS,PS2,PS3,EPS,EPI,EPSF,EPSI,XPS,PDF}"/>
+  <policy domain="coder" rights="write" pattern="PDF"/>
+  <policy domain="delegate" rights="none" pattern="*"/>
+  <policy domain="path" rights="none" pattern="@*"/>
+</policymap>

@@ -36,3 +36,60 @@ jobs:
       - uses: actions/checkout@v7
       - run: sed 's/=$/=ci/' .env.example > .env
       - run: docker compose --profile core --profile observability config -q
+
+  api:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@v10.4.1
+        with:
+          enable-cache: true
+      - run: uv sync --locked
+      - name: API description matches the code
+        run: |
+          uv run python -m conveyor.api.openapi > /tmp/openapi.json
+          diff -u docs/openapi.json /tmp/openapi.json
+      - name: No breaking changes since the last stage
+        run: |
+          base=$(git tag --list 'stage-*' --sort=-v:refname | head -n 1)
+          if [ -z "$base" ] || ! git show "$base:docs/openapi.json" > /tmp/base.json 2>/dev/null; then
+            echo "no stage tag with docs/openapi.json, skipping"
+            exit 0
+          fi
+          docker run --rm -v /tmp/base.json:/base.json:ro -v "$PWD/docs/openapi.json:/head.json:ro" \
+            tufin/oasdiff:v1.41.0 breaking /base.json /head.json --fail-on ERR
+
+  e2e:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.1
+        with:
+          enable-cache: true
+      - run: uv sync --locked
+      - run: make env
+      - run: make up
+      - name: Create API key
+        run: |
+          key=$(make -s key name=e2e rate=100000 | sed -n 's/^key: //p')
+          echo "::add-mask::$key"
+          echo "E2E_API_KEY=$key" >> "$GITHUB_ENV"
+      - run: make e2e
+      - name: API matches its description (schemathesis)
+        run: >-
+          uv run schemathesis run http://127.0.0.1:8090/openapi.json
+          -H "X-API-Key: $E2E_API_KEY"
+          -c not_a_server_error,status_code_conformance,content_type_conformance,response_headers_conformance,response_schema_conformance
+          -n 50
+      - name: No critical vulnerabilities in images
+        run: |
+          for image in conveyor/api:dev conveyor/worker-image:dev; do
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.77.0 \
+              image --severity CRITICAL --ignore-unfixed --exit-code 1 "$image"
+          done
+      - if: failure()
+        run: docker compose --profile core logs
+      - if: always()
+        run: make down
