@@ -5,7 +5,7 @@ from typing import Any
 from fastapi import FastAPI
 
 from conveyor.api.errors import Problem, install_handlers
-from conveyor.api.routes import meta
+from conveyor.api.routes import jobs, meta
 from conveyor.api.security.ratelimit import Limiter
 from conveyor.core.config import ApiSettings
 from conveyor.core.log import configure_logging
@@ -49,4 +49,5 @@ def create_app(settings: ApiSettings | None = None) -> FastAPI:
     app = ConveyorApp(title="Conveyor", version="0.1.0", lifespan=lifespan)
     install_handlers(app)
     app.include_router(meta.router)
+    app.include_router(jobs.router)
     return app
