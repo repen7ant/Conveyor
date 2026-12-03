@@ -6,6 +6,7 @@ from fastapi import FastAPI
 
 from conveyor.api.errors import Problem, install_handlers
 from conveyor.api.routes import meta
+from conveyor.api.security.ratelimit import Limiter
 from conveyor.core.config import ApiSettings
 from conveyor.core.log import configure_logging
 from conveyor.infra.db.session import make_engine, make_sessionmaker
@@ -41,6 +42,8 @@ def create_app(settings: ApiSettings | None = None) -> FastAPI:
             app.state.sessionmaker = make_sessionmaker(engine)
             app.state.connection = connection
             app.state.channel = channel
+            app.state.key_limiter = Limiter()
+            app.state.auth_limiter = Limiter()
             yield
 
     app = ConveyorApp(title="Conveyor", version="0.1.0", lifespan=lifespan)
