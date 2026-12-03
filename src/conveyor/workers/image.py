@@ -34,6 +34,10 @@ def build_command(
     command = [MAGICK, f"{CODERS[src_format]}:{src}{frame}", "-auto-orient", "-strip"]
     if width:
         command += ["-resize", f"{width}x>"]
+    if max_pixels := TYPES["image"].max_pixels.get(dst_format):
+        command += ["-resize", f"{max_pixels}@>"]
+    if dst_format == "jpg":
+        command += ["-background", "white", "-alpha", "remove", "-alpha", "off"]
     return [*command, f"{CODERS[dst_format]}:{dst}"]
 
 
@@ -58,9 +62,12 @@ async def convert_image(
         if process.returncode is None:
             process.kill()
             await process.wait()
-    if process.returncode != 0:
+    returncode = await process.wait()
+    if returncode != 0:
         message = stderr.decode(errors="replace")[:STDERR_LIMIT]
-        log.warning("convert.failed", returncode=process.returncode, stderr=message)
+        log.warning("convert.failed", returncode=returncode, stderr=message)
+        if returncode < 0:
+            raise RuntimeError(f"magick was killed by signal {-returncode}")
         raise BadInputError(message)
 
 

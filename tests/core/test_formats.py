@@ -15,7 +15,14 @@ from conveyor.core.formats import (
 
 @pytest.mark.parametrize(
     ("name", "expected"),
-    [("JPEG", "jpg"), ("tif", "tiff"), ("HEIF", "heic"), ("webp", "webp")],
+    [
+        ("JPEG", "jpg"),
+        ("jfif", "jpg"),
+        ("JPE", "jpg"),
+        ("tif", "tiff"),
+        ("HEIF", "heic"),
+        ("webp", "webp"),
+    ],
 )
 def test_normalize_format(name: str, expected: str) -> None:
     assert normalize_format(name) == expected

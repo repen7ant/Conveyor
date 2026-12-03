@@ -39,6 +39,7 @@ def test_detect_unsupported(head: bytes) -> None:
     [
         ("jpg", "a.JPEG", "image/jpeg", True),
         ("jpg", "a", None, True),
+        ("jpg", "photo.jfif", "image/jpeg", True),
         ("png", "a.jpg", None, False),
         ("jpg", "a.exe", None, False),
         ("jpg", "a.jpg", "image/png", False),

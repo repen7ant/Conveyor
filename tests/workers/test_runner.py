@@ -17,6 +17,7 @@ from types_aiobotocore_s3 import S3Client
 from conveyor.core.config import Settings
 from conveyor.core.formats import TYPES
 from conveyor.core.tracing import make_traceparent, new_trace_id
+from conveyor.domain.jobs import CancelResult, cancel_job
 from conveyor.infra.queue import JobMessage, connect, declare_topology, open_channel, publish_job
 from conveyor.infra.storage import Storage, StorageUnavailable
 from conveyor.workers import runner
@@ -353,3 +354,33 @@ async def test_one_conversion_at_a_time(
             await wait_status(sessionmaker, job_id, "done")
 
     assert (converter.calls, converter.most_active) == (4, 1)
+
+
+async def test_waiting_job_cancellable(
+    settings: Settings,
+    sessionmaker: Sessions,
+    s3: S3Client,
+    channel: AbstractChannel,
+    key_id: UUID,
+    workdir: Path,
+) -> None:
+    first = await new_job(sessionmaker, s3, key_id)
+    waiting = await new_job(sessionmaker, s3, key_id)
+    for job_id in (first, waiting):
+        await publish(channel, job_id)
+    converter = FakeConverter(delay=1)
+
+    async with worker(settings, converter, workdir):
+        await asyncio.wait_for(converter.started.wait(), 10)
+
+        async def delivered() -> bool:
+            return await ready_messages(channel) == 0
+
+        await eventually(delivered)
+        await asyncio.sleep(0.2)
+        async with sessionmaker() as session:
+            assert await cancel_job(session, waiting, key_id) is CancelResult.CANCELLED
+        await wait_status(sessionmaker, first, "done")
+
+    assert (await job_row(sessionmaker, waiting)).status == "cancelled"
+    assert converter.calls == 1

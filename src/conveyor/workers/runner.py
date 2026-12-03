@@ -96,6 +96,10 @@ class _Processor:
             await message.ack()
 
     async def _run(self, job_id: UUID) -> None:
+        async with self._converting:
+            await self._process(job_id)
+
+    async def _process(self, job_id: UUID) -> None:
         async with self._sessionmaker() as session:
             job = await claim_job(session, job_id)
         if job is None:
@@ -125,20 +129,19 @@ class _Processor:
         with tempfile.TemporaryDirectory(dir=self._workdir) as tmp:
             src, dst = Path(tmp) / "source", Path(tmp) / "result"
             await self._storage.download(job.source_object, src)
-            async with self._converting:
-                try:
-                    await self._converter(
-                        src,
-                        job.source_format,
-                        dst,
-                        job.target_format,
-                        job.params,
-                        self._job_type.timeout_s,
-                    )
-                except (BadInputError, ConversionTimeout):
-                    raise
-                except Exception as error:
-                    raise _ConversionFailed from error
+            try:
+                await self._converter(
+                    src,
+                    job.source_format,
+                    dst,
+                    job.target_format,
+                    job.params,
+                    self._job_type.timeout_s,
+                )
+            except (BadInputError, ConversionTimeout):
+                raise
+            except Exception as error:
+                raise _ConversionFailed from error
             await self._storage.upload_file(result_object, dst, CONTENT_TYPES[job.target_format])
         return result_object
 

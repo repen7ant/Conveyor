@@ -58,6 +58,7 @@ async def test_formats(api: httpx.AsyncClient) -> None:
     assert image["outputs"] == ["jpg", "png", "webp", "avif", "pdf"]
     assert image["max_size_bytes"] == 20971520
     assert image["timeout_seconds"] == 30
+    assert image["max_output_pixels"] == {"avif": 12_000_000, "webp": 24_000_000}
     assert set(image["params"]["properties"]) == {"width"}
 
 

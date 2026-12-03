@@ -20,6 +20,7 @@ class JobType:
     timeout_s: int
     params: type[BaseModel]
     prefetch: int
+    max_pixels: dict[str, int]
 
     @property
     def queue(self) -> str:
@@ -35,6 +36,7 @@ TYPES: dict[str, JobType] = {
         timeout_s=30,
         params=ImageParams,
         prefetch=4,
+        max_pixels={"avif": 12_000_000, "webp": 24_000_000},
     ),
 }
 
@@ -61,7 +63,7 @@ CONTENT_TYPES: dict[str, str] = {
 
 MAX_UPLOAD_BYTES = max(job_type.max_bytes for job_type in TYPES.values())
 
-_ALIASES = {"jpeg": "jpg", "tif": "tiff", "heif": "heic"}
+_ALIASES = {"jpeg": "jpg", "jfif": "jpg", "jpe": "jpg", "tif": "tiff", "heif": "heic"}
 
 
 def normalize_format(name: str) -> str:

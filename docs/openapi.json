@@ -509,6 +509,13 @@
           "timeout_seconds": {
             "type": "integer",
             "title": "Timeout Seconds"
+          },
+          "max_output_pixels": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Max Output Pixels"
           }
         },
         "type": "object",
@@ -518,7 +525,8 @@
           "outputs",
           "params",
           "max_size_bytes",
-          "timeout_seconds"
+          "timeout_seconds",
+          "max_output_pixels"
         ],
         "title": "FormatInfo"
       },

@@ -124,7 +124,7 @@ services:
       <<: [*postgres-env, *rabbitmq-env, *storage-env]
     cpus: 1
     cpu_shares: 1536
-    mem_limit: 256m
+    mem_limit: 512m
     stop_grace_period: 40s
     depends_on:
       init:

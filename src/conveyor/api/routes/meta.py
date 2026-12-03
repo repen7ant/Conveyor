@@ -32,6 +32,7 @@ class FormatInfo(BaseModel):
     params: dict[str, Any]
     max_size_bytes: int
     timeout_seconds: int
+    max_output_pixels: dict[str, int]
 
 
 async def _check_db(sessionmaker: async_sessionmaker[AsyncSession]) -> None:
@@ -81,6 +82,7 @@ async def formats() -> list[FormatInfo]:
             params=job_type.params.model_json_schema(),
             max_size_bytes=job_type.max_bytes,
             timeout_seconds=job_type.timeout_s,
+            max_output_pixels=job_type.max_pixels,
         )
         for job_type in TYPES.values()
     ]
